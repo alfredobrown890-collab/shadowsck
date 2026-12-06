@@ -6,12 +6,19 @@
 
 Review the installer before running it. It supports fresh Ubuntu 24.04 or 26.04 servers and requires a DNS hostname that resolves to the VPS. Keep an existing administrator SSH session open and ensure you have provider-console access before installing.
 
+# shadowsck
+
+`shadowsck` includes `Caliph-VPS-Installer.sh` for setting up the Caliph VPS services. The installer includes an account-management web panel and SSH-over-WebSocket service.
+
+## VPS installation
+
+Review the installer before running it. It supports fresh Ubuntu 24.04 or 26.04 servers and requires a DNS hostname that resolves to the VPS. Keep an existing administrator SSH session open and ensure you have provider-console access before installing.
+
 ```bash
 git clone https://github.com/alfredobrown890-collab/shadowsck.git
 cd shadowsck
 less Caliph-VPS-Installer.sh
 sudo bash Caliph-VPS-Installer.sh
-```
 
 The installer prompts for a hostname, certificate email, panel username and password, then requires you to type `INSTALL`. It installs the panel, SSH-WebSocket bridge, Nginx, and other listed VPN services. It refuses to overwrite an existing setup or occupied listener ports; read the script carefully before use.
 
