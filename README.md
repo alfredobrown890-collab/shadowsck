@@ -1,6 +1,6 @@
 # shadowsck
 
-`shadowsck` currently provides a Caliph SSH-over-WebSocket installer for a dedicated VPS. It does **not** provide a general-purpose SOCKS proxy or a listener on port 8080.
+`shadowsck` currently provides a Caliph SSH-over-WebSocket installer for a dedicated VPS. It does **not** provide a general-purpose SOCKS proxy or listener on port 8080 by default.
 
 ## VPS installation
 
@@ -46,10 +46,37 @@ The installer supports Ubuntu 24.04/26.04 and Debian 12/13. It installs a privat
 
 The installer accepts a valid WebSocket upgrade and forwards its stream to the local SSH backend. It does not return a fabricated success response for invalid requests, and it does not forward arbitrary SOCKS destinations.
 
+## Optional Nginx-to-HAProxy WebSocket listener
+
+For an installed Caliph setup, `configure-haproxy-8080.sh` adds a **loopback-only** HAProxy frontend on `127.0.0.1:8080` that routes to the existing SSH WebSocket backend. This is a private Nginx upstream, not a public SOCKS proxy or a fake-response endpoint. Valid SSH authentication is still required by the backend.
+
+Review and run the helper on the VPS:
+
+```bash
+less configure-haproxy-8080.sh
+sudo bash configure-haproxy-8080.sh
+```
+
+The helper refuses if 8080 is already occupied, backs up the HAProxy config, validates the configuration, and restarts the Caliph HAProxy service. It does not alter public listeners or firewall rules. Keep Nginx and HAProxy on distinct listening addresses/ports; this does not resolve a port-80 conflict with an existing Nginx listener.
+
+If Nginx already terminates TLS on 443, an example WebSocket location in the existing HTTPS server is:
+
+```nginx
+location /ssh-ws {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 1h;
+}
+```
+
+Validate and reload Nginx using your distribution's normal procedure. TLS is terminated by Nginx in this example; port 8080 itself is plaintext and bound only to loopback. Do not expose it directly to the internet.
+
 ## Network and security notes
 
 - Use only on a VPS and network you administer, and only for authorized access.
 - Do not expose an unauthenticated, unrestricted SOCKS or CONNECT proxy to the internet. This project’s SSH accounts are the access control for the SSH-over-WebSocket service.
-- Ports 80 and 8880 are plaintext transport. Do not send credentials over untrusted networks without an appropriately secured client-to-server path.
 - The installer is designed for fresh listeners and refuses when TCP ports 80, 8880, 18088, or 2222 are already occupied. Review the script and your SSH, firewall, and reverse-proxy setup before installation.
-- This project does not configure TLS termination on port 443 or integrate with an existing Nginx instance.
+- This project does not configure TLS termination on port 443 or integrate with an existing Nginx instance automatically.
