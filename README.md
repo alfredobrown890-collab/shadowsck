@@ -20,7 +20,154 @@ cd shadowsck
 less Caliph-VPS-Installer.sh
 sudo bash Caliph-VPS-Installer.sh
 
-The installer prompts for a hostname, certificate email, panel username and password, then requires you to type `INSTALL`. It installs the panel, SSH-WebSocket bridge, Nginx, and other listed VPN services. It refuses to overwrite an existing setup or occupied listener ports; read the script carefully before use.
+```
+TO REMOVE
+
+```bash
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+if [[ $EUID -ne 0 ]]; then
+    echo "Run this script as root: sudo bash uninstall-caliphvpn.sh"
+    exit 1
+fi
+
+echo "=========================================="
+echo "       CALIPHVPN COMPLETE UNINSTALL"
+echo "=========================================="
+echo
+echo "This will remove:"
+echo "Xray, HAProxy, Nginx, OpenVPN, Squid,"
+echo "Stunnel, Certbot, badvpn and their configs."
+echo
+echo "SSH and Ubuntu networking will be preserved."
+echo
+read -r -p 'Type REMOVE to continue: ' CONFIRM
+
+if [[ "$CONFIRM" != "REMOVE" ]]; then
+    echo "Uninstallation cancelled."
+    exit 0
+fi
+
+BACKUP="/root/caliphvpn-uninstall-backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP"
+
+echo "[1/7] Backing up existing configurations..."
+
+for path in \
+    /etc/nginx \
+    /etc/haproxy \
+    /etc/xray \
+    /etc/openvpn \
+    /etc/squid \
+    /etc/stunnel \
+    /usr/local/etc/xray \
+    /etc/systemd/system/xray.service \
+    /etc/systemd/system/xray.service.d
+do
+    if [[ -e "$path" ]]; then
+        cp -a --parents "$path" "$BACKUP/" 2>/dev/null || true
+    fi
+done
+
+echo "[2/7] Stopping VPN and proxy services..."
+
+SERVICES=(
+    xray
+    haproxy
+    nginx
+    openvpn
+    openvpn-server@*
+    openvpn-client@*
+    squid
+    stunnel4
+)
+
+for service in "${SERVICES[@]}"; do
+    systemctl disable --now "$service" 2>/dev/null || true
+done
+
+echo "[3/7] Removing custom Xray systemd services..."
+
+rm -f /etc/systemd/system/xray.service
+rm -rf /etc/systemd/system/xray.service.d
+rm -f /etc/systemd/system/badvpn*.service
+rm -f /etc/systemd/system/udpgw*.service
+
+systemctl daemon-reload
+systemctl reset-failed || true
+
+echo "[4/7] Removing installed packages..."
+
+apt-get purge -y \
+    certbot \
+    python3-certbot \
+    haproxy \
+    nginx \
+    nginx-common \
+    libnginx-mod-stream \
+    openvpn \
+    squid \
+    squid-common \
+    squid-langpack \
+    stunnel4 || true
+
+echo "[5/7] Removing custom Xray and badvpn files..."
+
+rm -f /usr/local/bin/xray
+rm -f /usr/bin/xray
+rm -rf /usr/local/etc/xray
+rm -rf /usr/local/share/xray
+rm -rf /var/log/xray
+
+find /usr/local/bin /usr/bin -maxdepth 1 \
+    \( -name 'badvpn*' -o -name '*udpgw*' \) \
+    -type f -delete 2>/dev/null || true
+
+echo "[6/7] Removing CaliphVPN configurations..."
+
+rm -rf /etc/xray
+rm -rf /etc/haproxy
+rm -rf /etc/nginx
+rm -rf /etc/openvpn
+rm -rf /etc/squid
+rm -rf /etc/stunnel
+
+rm -f /etc/default/haproxy
+
+rm -rf /var/log/haproxy
+rm -rf /var/log/squid
+rm -rf /var/cache/squid
+
+echo "[7/7] Removing Xray user and installer repository..."
+
+if id xray >/dev/null 2>&1; then
+    userdel -r xray 2>/dev/null || userdel xray 2>/dev/null || true
+fi
+
+if getent group xray >/dev/null 2>&1; then
+    groupdel xray 2>/dev/null || true
+fi
+
+rm -rf /home/ubuntu/shadowsck
+
+systemctl daemon-reload
+systemctl reset-failed || true
+
+echo
+echo "=========================================="
+echo "       UNINSTALLATION COMPLETED"
+echo "=========================================="
+echo
+echo "Configuration backup: $BACKUP"
+echo
+echo "Remaining matching services:"
+systemctl list-units --type=service --all |
+    grep -Ei 'xray|haproxy|nginx|openvpn|squid|stunnel|badvpn' || true
+
+echo
+echo "SSH was not intentionally removed."
+echo "A VPS reboot is recommended."
 
 ### Create and manage accounts
 
@@ -33,7 +180,7 @@ The SSH-WebSocket bridge installed by the VPS script listens on port 18088. If y
 ```bash
 less install-haproxy-ws.sh
 sudo bash install-haproxy-ws.sh
-```
+
 
 It checks that the backend is listening and that port 8080 is free, validates its dedicated HAProxy configuration, and creates a separate systemd service. It does not replace the main HAProxy service or alter public listeners/firewall rules. Port 8080 is plaintext on loopback; do not expose it publicly.
 
